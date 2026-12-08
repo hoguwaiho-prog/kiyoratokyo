@@ -146,17 +146,42 @@ function runShop_(key) {
 /* ===================== パーサー ===================== */
 
 /**
- * 銀座エクスチェンジ:
- * ページ内の JS に `rates = {"USD":{"label":"米ドル","buy_rate":"156.50","sell_rate":"159.30"}, ...};`
- * が埋め込まれているのでそれを JSON として読む。
- * 在庫（◯/△/✕）は表示用の <div class="rates-display"> から補完。
+ * 銀座エクスチェンジ（2026年12月リニューアル後）:
+ *   <tr data-currency="USD"> ... <span class="ginza-rate-table__name">米ドル</span>
+ *   <td class="ginza-rate-table__buy">157.60</td><td class="ginza-rate-table__sell">160.10</td>
+ *   <td class="ginza-rate-table__stock">◯</td></tr>
+ * 更新日時: <span class="update-value">2026-12-08 11:00</span>
+ * 表が見つからない場合は旧サイト形式（ページ内の rates = {...};）で読む。
  */
 function parseGinzaExchange_(html) {
+  const rates = [];
+  matchAll_(html, /<tr[^>]*data-currency="([A-Z]{3})"[^>]*>([\s\S]*?)<\/tr>/g, 0).forEach(function (row) {
+    const code = row.match(/data-currency="([A-Z]{3})"/)[1];
+    function cell(cls) {
+      const m = row.match(new RegExp('class="[^"]*ginza-rate-table__' + cls + '[^"]*"[^>]*>([\\s\\S]*?)</t[dh]>'));
+      return m ? stripTags_(m[1]) : '';
+    }
+    const nameM = row.match(/ginza-rate-table__name[^>]*>([^<]*)</);
+    const sellRaw = cell('sell');
+    rates.push({
+      code: code,
+      name: nameM ? nameM[1].trim() : '',
+      buy: toNumber_(cell('buy')),
+      sell: toNumber_(sellRaw),
+      stock: cell('stock') || (isSoldOut_(sellRaw) ? '販売品切れ' : ''),
+    });
+  });
+  const u = html.match(/class="[^"]*update-value[^"]*"[^>]*>([^<]*)</);
+  if (rates.length) return { rates: rates, updated: u ? u[1].trim() : '' };
+  return parseGinzaExchangeLegacy_(html);
+}
+
+/** 銀座エクスチェンジ（旧サイト）: ページ内の JS に埋め込まれた rates = {...}; を読む */
+function parseGinzaExchangeLegacy_(html) {
   const m = html.match(/\brates\s*=\s*(\{[\s\S]*?\}\s*\})\s*;/);
-  if (!m) throw new Error('銀座エクスチェンジ: rates オブジェクトが見つかりません');
+  if (!m) throw new Error('銀座エクスチェンジ: レート表が見つかりません（サイトの構造が変わった可能性があります）');
   const data = JSON.parse(m[1]);
 
-  // 表示ブロックから在庫を取得: ...>米ドル<br>外貨→円: 156.50<br>円→外貨: 159.30<br>在庫: ◯<br></div>
   const stockByLabel = {};
   const blockRe = /<div class="rates-display">([\s\S]*?)<\/div>/g;
   let b;
@@ -353,7 +378,8 @@ function stripTags_(s) {
 /** "¥ 1,234.50" / "￥0.1141" / "156.50" → 数値。数値でなければ ''（品切れ等） */
 function toNumber_(v) {
   if (v === null || v === undefined) return '';
-  const s = String(v).replace(/[¥￥,\s円]/g, '');
+  // 「¥202..80」のようなサイト側の入力ミス（小数点の重複）も 202.80 として読む
+  const s = String(v).replace(/[¥￥,\s円]/g, '').replace(/\.{2,}/g, '.');
   if (!/^\d+(\.\d+)?$/.test(s)) return '';
   return Number(s);
 }
@@ -409,7 +435,7 @@ function writeShopSheet_(ss, sheetName, rows) {
   sh.clear();
   sh.getRange(1, 1, table.length, 3).setValues(table);
   sh.getRange(1, 1, 1, 3).setFontWeight('bold').setBackground('#f1f3f4');
-  sh.getRange(2, 2, FX_ORDER.length, 2).setNumberFormat('0.00##');
+  sh.getRange(2, 2, FX_ORDER.length, 2).setNumberFormat('0.00###');
   sh.setFrozenRows(1);
 
   const first = rows[0] || {};
