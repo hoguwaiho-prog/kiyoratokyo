@@ -2,3 +2,19 @@ node_modules/
 .env
 *.zip
 .DS_Store
+
+# kawaii-rank: 鍵・認証ファイル・仮想環境・ログ
+kawaii-rank/.env
+kawaii-rank/secrets/*
+!kawaii-rank/secrets/.gitkeep
+kawaii-rank/.venv/
+kawaii-rank/logs/*.log
+kawaii-rank/screenshots/*
+!kawaii-rank/screenshots/.gitkeep
+*.json.key
+service-account*.json
+__pycache__/
+# kawaii-rank: リポジトリが公開のため、サーチコンソールの数字とレポートは保存しない
+kawaii-rank/data/gsc_daily.csv
+kawaii-rank/reports/*.html
+kawaii-rank/logs/*.json
