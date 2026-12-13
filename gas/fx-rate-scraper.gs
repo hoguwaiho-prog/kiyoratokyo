@@ -116,7 +116,7 @@ function fetchShopRates(key) {
   if (!shop) throw new Error('未知の店舗キー: ' + key);
   const html = fetchHtml_(shop.url);
   const parsed = shop.parser(html);
-  if (!parsed.rates.length) {
+  if (!parsed.rates.length || !hasAnyRate_(parsed.rates)) {
     throw new Error('レートが1件も取れませんでした。サイトの構造が変わった可能性があります: ' + shop.url);
   }
   const fetchedAt = new Date();
@@ -146,34 +146,113 @@ function runShop_(key) {
 /* ===================== パーサー ===================== */
 
 /**
- * 銀座エクスチェンジ（2026年12月リニューアル後）:
- *   <tr data-currency="USD"> ... <span class="ginza-rate-table__name">米ドル</span>
- *   <td class="ginza-rate-table__buy">157.60</td><td class="ginza-rate-table__sell">160.10</td>
- *   <td class="ginza-rate-table__stock">◯</td></tr>
- * 更新日時: <span class="update-value">2026-12-08 11:00</span>
- * 表が見つからない場合は旧サイト形式（ページ内の rates = {...};）で読む。
+ * 銀座エクスチェンジ: サイトの作りがよく変わるので、次の順に試して最初に取れた方法を使う。
+ *   1. <tr data-currency="USD" data-buy="158.40" data-sell="160.80" data-stock="0">（2026/12/12〜）
+ *   2. <td class="ginza-rate-table__buy"> / __sell / __stock（2026/12/08〜）
+ *   3. 見出しに「外貨 → 円」「円 → 外貨」がある表を列の位置で読む（汎用）
+ *   4. ページ内の JS に埋め込まれた rates = {...};（〜2026/11）
+ * buy = 外貨→円（店の買取）、sell = 円→外貨（店の販売）。
  */
 function parseGinzaExchange_(html) {
-  const rates = [];
-  matchAll_(html, /<tr[^>]*data-currency="([A-Z]{3})"[^>]*>([\s\S]*?)<\/tr>/g, 0).forEach(function (row) {
-    const code = row.match(/data-currency="([A-Z]{3})"/)[1];
+  const tries = [ginzaByDataAttr_, ginzaByCellClass_, ginzaByHeader_];
+  for (let i = 0; i < tries.length; i++) {
+    const rates = tries[i](html);
+    if (hasAnyRate_(rates)) return { rates: rates, updated: ginzaUpdated_(html) };
+  }
+  return parseGinzaExchangeLegacy_(html);
+}
+
+const GINZA_STOCK_ = { '0': '◯', '1': '△', '2': '✕' };
+
+function ginzaRows_(html) {
+  return matchAll_(html, /<tr\b[^>]*\bdata-currency="[A-Z]{3}"[^>]*>[\s\S]*?<\/tr>/g, 0);
+}
+
+function attr_(tag, name) {
+  const m = tag.match(new RegExp('\\b' + name + '="([^"]*)"'));
+  return m ? m[1] : '';
+}
+
+/** 1. 行の data-* 属性から読む */
+function ginzaByDataAttr_(html) {
+  return ginzaRows_(html).map(function (row) {
+    const tag = row.match(/^<tr\b[^>]*>/)[0];
+    const sellRaw = attr_(tag, 'data-sell');
+    return {
+      code: attr_(tag, 'data-currency'),
+      name: attr_(tag, 'data-name'),
+      buy: toNumber_(attr_(tag, 'data-buy')),
+      sell: toNumber_(sellRaw),
+      stock: GINZA_STOCK_[attr_(tag, 'data-stock')] || (isSoldOut_(sellRaw) ? '販売品切れ' : ''),
+    };
+  });
+}
+
+/** 2. ginza-rate-table__buy などのクラス名から読む */
+function ginzaByCellClass_(html) {
+  return ginzaRows_(html).map(function (row) {
     function cell(cls) {
       const m = row.match(new RegExp('class="[^"]*ginza-rate-table__' + cls + '[^"]*"[^>]*>([\\s\\S]*?)</t[dh]>'));
       return m ? stripTags_(m[1]) : '';
     }
     const nameM = row.match(/ginza-rate-table__name[^>]*>([^<]*)</);
     const sellRaw = cell('sell');
-    rates.push({
-      code: code,
+    return {
+      code: attr_(row, 'data-currency'),
       name: nameM ? nameM[1].trim() : '',
       buy: toNumber_(cell('buy')),
       sell: toNumber_(sellRaw),
       stock: cell('stock') || (isSoldOut_(sellRaw) ? '販売品切れ' : ''),
+    };
+  });
+}
+
+/** 3. 見出しの「外貨 → 円」「円 → 外貨」で列を判断して読む */
+function ginzaByHeader_(html) {
+  const table = findTable_(html, function (t) {
+    return /外貨\s*[→⇒]\s*円/.test(stripTags_(t)) && /円\s*[→⇒]\s*外貨/.test(stripTags_(t));
+  });
+  if (!table) return [];
+  const head = table.match(/<thead[\s\S]*?<\/thead>/);
+  if (!head) return [];
+  const ths = matchAll_(head[0], /<th[^>]*>([\s\S]*?)<\/th>/g).map(stripTags_);
+  let buyCol = -1, sellCol = -1, stockCol = -1;
+  ths.forEach(function (h, i) {
+    if (/外貨\s*[→⇒]\s*円/.test(h)) buyCol = i;
+    else if (/円\s*[→⇒]\s*外貨/.test(h)) sellCol = i;
+    else if (/在庫|Stock/i.test(h)) stockCol = i;
+  });
+  if (buyCol < 0 || sellCol < 0) return [];
+  const body = (table.match(/<tbody[\s\S]*?<\/tbody>/) || [table])[0];
+  const rates = [];
+  matchAll_(body, /<tr[^>]*>([\s\S]*?)<\/tr>/g).forEach(function (tr) {
+    // 通貨欄が <th> の場合もあるので th/td をまとめて列として扱う
+    const cells = matchAll_(tr, /<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g).map(stripTags_);
+    if (cells.length <= Math.max(buyCol, sellCol)) return;
+    const codeM = cells[0].match(/\b([A-Z]{3})\b/);
+    if (!codeM) return;
+    rates.push({
+      code: codeM[1],
+      name: cells[0].replace(codeM[1], '').replace(/\s+/g, ' ').trim(),
+      buy: toNumber_(cells[buyCol]),
+      sell: toNumber_(cells[sellCol]),
+      stock: stockCol >= 0 && cells[stockCol] ? cells[stockCol].charAt(0) : '',
     });
   });
+  return rates;
+}
+
+/** 更新日時（「更新 2026-12-12 12:00」や <span class="update-value"> など） */
+function ginzaUpdated_(html) {
   const u = html.match(/class="[^"]*update-value[^"]*"[^>]*>([^<]*)</);
-  if (rates.length) return { rates: rates, updated: u ? u[1].trim() : '' };
-  return parseGinzaExchangeLegacy_(html);
+  if (u) return u[1].trim();
+  const t = stripTags_(html).match(/更新(?:日時)?\s*[:：]?\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2}(?:\s+\d{1,2}:\d{2})?)/);
+  return t ? t[1] : '';
+}
+
+/** buy か sell に数値が1つでもあれば true */
+function hasAnyRate_(rates) {
+  return rates.some(function (r) { return r.buy !== '' || r.sell !== ''; });
 }
 
 /** 銀座エクスチェンジ（旧サイト）: ページ内の JS に埋め込まれた rates = {...}; を読む */
