@@ -1,73 +1,75 @@
 ---
-description: 検索順位記録（kawaii-rank）の最初の準備。Python環境づくりと、サーチコンソールAPIの設定を1つずつ案内する
+description: 検索順位記録の最初の準備（Googleスプレッドシート＋Apps Script版）。Chromebookのブラウザだけでできるよう、1つずつ案内する
 ---
 
-# /rank-setup：最初の準備
+# /rank-setup：最初の準備（スプレッドシート版）
 
-あなたは `kawaii-rank` フォルダ（このリポジトリ直下）の準備を手伝います。
-相手は専門家ではない社員です。**説明はすべて日本語**で、専門用語にはかんたんな説明を添えてください。
+社員が **Chromebook（ブラウザだけ）** で、Googleスプレッドシートに自動記録の仕組みを入れるのを手伝います。
+**説明はすべて日本語**で、専門用語にはかんたんな説明を添えてください。
 
-## 絶対に守ること
-- Googleの検索結果・Googleマップをプログラムで自動取得（スクレイピング）しない。
-- `.env` やサービスアカウントの鍵ファイル（JSON）の**中身を表示しない・チャットに貼らせない**。`cat` で開かない。
-  鍵ファイルから読んでよいのは、サーチコンソールに登録するための `client_email`（メールアドレス）だけ。
-- 1つの手順が終わるまで次へ進まない。各手順の最後に「できましたか？」と聞いて待つ。
+## 守ること
+- Googleの検索結果・Googleマップを自動取得（スクレイピング）しない。
+- 1つの手順が終わるまで次へ進まない。各手順の最後に「できましたか？」と聞いて待つ。画面の様子がわからないときは、スクリーンショットを貼ってもらう。
+- プログラムのコードは、リポジトリの `kawaii-rank/apps-script/` にある3つのファイルが正本。チャットに長いコードを貼らず、下のリンクからコピーしてもらう。
 
 ## 手順
 
-### 0. 作業の説明
-最初に「これから何をするか」を3〜4行で説明する（Python環境の準備 → Google Cloud の設定4つ → テスト取得 → 毎日の自動実行）。
+### 0. 全体の説明（3〜4行）
+「スプレッドシートを1つ作る → プログラムを貼る → 許可を出す → テスト取得 → 過去分の取得 → レポート画面の公開」の流れと、全部で20〜30分ほどかかることを伝える。
+**サーチコンソールを見られる会社のGoogleアカウント**でやることを最初に確認する（サーチコンソールの「オーナー」か「フル」／「制限付き」ユーザー）。
 
-### 1. フォルダ・ファイル・Pythonの環境
-- OSを確認する（`uname` が通れば Mac、通らなければ Windows とみなす）。
-- Mac：`bash kawaii-rank/setup.sh`　Windows：`kawaii-rank\setup.bat`
-  - 「.venv（このフォルダ専用のPythonの部品置き場）」と「.env（設定を書くファイル。Gitには保存されない）」ができることを説明する。
-- `kawaii-rank/keywords.csv`・`data/rank_log.csv`・`data/events.csv`・`data/gsc_daily.csv` があるか確認し、なければ README.md の列名どおりに作る。
+### 1. スプレッドシートを作る
+1. ブラウザで https://sheets.new を開く（新しいスプレッドシートができる）。
+2. 左上の「無題のスプレッドシート」を押して、名前を **Kawaii 検索順位記録** にする（この名前でClaudeが探すので、正確に）。
 
-### 2. Google Cloud のプロジェクトを作る
-「Google Cloud＝GoogleのAPIを使うための管理画面。プロジェクト＝その中の作業用の箱」と説明してから案内する。
-1. パソコンのブラウザで https://console.cloud.google.com/projectcreate を開く（会社のGoogleアカウントでログイン）。
-2. プロジェクト名に `kawaii-rank` と入れて「作成」。
-3. 画面上部のプロジェクト選択が `kawaii-rank` になっていることを確認。
-※ 料金はかかりません（サーチコンソールAPIは無料）。支払い情報の登録を求められても、このAPIだけなら不要です。
+### 2. Apps Script を開いて、プログラムを貼る
+「Apps Script＝スプレッドシートに付いている自動処理の機能」と説明する。
+1. スプレッドシートのメニュー「拡張機能」→「Apps Script」。新しいタブが開く。
+2. 左上の「無題のプロジェクト」を **Kawaii 検索順位記録** に変える。
+3. 左の歯車（⚙ プロジェクトの設定）→「『appsscript.json』マニフェスト ファイルをエディタで表示する」にチェック → 左の「<>（エディタ）」に戻る。
+4. 3つのファイルを貼る。それぞれ下のリンクを開き、右上の「Copy raw file（コピー）」ボタンでコピーして貼りつける：
+   - **コード.gs**（最初からあるファイル）：中身を全部消して貼る
+     https://github.com/hoguwaiho-prog/kiyoratokyo/blob/claude/wonderful-gates-d5oagc/kawaii-rank/apps-script/Code.gs
+   - **Report.gs**：左の「ファイル」の「＋」→「スクリプト」→ 名前を `Report` にして、中身を全部消して貼る
+     https://github.com/hoguwaiho-prog/kiyoratokyo/blob/claude/wonderful-gates-d5oagc/kawaii-rank/apps-script/Report.gs
+   - **appsscript.json**：中身を全部消して貼る
+     https://github.com/hoguwaiho-prog/kiyoratokyo/blob/claude/wonderful-gates-d5oagc/kawaii-rank/apps-script/appsscript.json
+5. 上のフロッピーの形（💾 保存）を押す。エラーが出たら、そのファイルの貼りつけが途中で切れていないか確認してもらう。
 
-### 3. サーチコンソールAPIを有効にする
-1. https://console.cloud.google.com/apis/library/searchconsole.googleapis.com を開く。
-2. 「Google Search Console API」の「有効にする」を押す。
+### 3. 初期設定と許可
+1. スプレッドシートのタブに戻って、ページを再読み込み（Chromebookなら 🔄 か Ctrl＋R）。メニューに「順位記録」が出る（10秒ほどかかることがある）。
+2. 「順位記録」→「① 初期設定（最初に1回）」。
+3. 「承認が必要です」→ アカウントを選ぶ。
+   「このアプリは Google で確認されていません」と出たら、**自分で作ったプログラムなので問題ない**と説明し、「詳細」→「Kawaii 検索順位記録（安全ではないページ）に移動」→「許可」（または「続行」）を押してもらう。
+   許可の中身：スプレッドシートの読み書き、サーチコンソールの**読み取りだけ**、外部への接続（サーチコンソールAPIを呼ぶため）、毎日の自動実行の予約。
+4. もう一度「① 初期設定」を押すと完了の案内が出る（許可した直後は1回目が止まることがあるため）。
+5. `settings` タブの `site_url` を確認：サーチコンソールの左上のプロパティ名が
+   - `kawaiimoneyexchange.com`（https:// なし）→ `sc-domain:kawaiimoneyexchange.com`（最初から入っている）
+   - `https://kawaiimoneyexchange.com/` → その文字をそのまま入れる
+6. ここで、Claude からスプレッドシートが見えるか確認する：Google Drive で `title contains 'Kawaii 検索順位記録'` を検索し、`settings` タブを読む。読めなければ、Claude につないでいる Google アカウントが同じか確認してもらう（違う場合は、スプレッドシートの「共有」で Claude 側のアカウントに編集者権限を付ける）。
 
-### 4. サービスアカウントを作り、鍵をダウンロードする
-「サービスアカウント＝人間ではなく、プログラム用のGoogleアカウント」と説明する。
-1. https://console.cloud.google.com/iam-admin/serviceaccounts を開き「サービスアカウントを作成」。
-2. 名前に `gsc-reader` と入れて「作成して続行」。ロール（権限）は**何も選ばず**「完了」。
-3. 作ったアカウントをクリック →「キー」タブ →「鍵を追加」→「新しい鍵を作成」→「JSON」→「作成」。JSONファイルがダウンロードされる。
-   - 「鍵の作成が無効になっています」と出たら、会社のGoogle管理者の設定で止められています。管理者に「サービスアカウントキーの作成を、このプロジェクトだけ許可してほしい」と相談するよう伝える。
-4. ダウンロードしたファイルの名前を `service-account.json` に変え、`kawaii-rank/secrets/` フォルダに移す。
-   - **このファイルはパスワードと同じです。チャットに貼ったり、メールで送ったりしないでください**と伝える。
-   - 置けたら、次のコマンドでメールアドレスだけを表示する（中身全体は表示しない）：
-     `python3 -c "import json;print(json.load(open('kawaii-rank/secrets/service-account.json'))['client_email'])"`
+### 4. テスト取得
+1. 「順位記録」→「② テスト取得（1日分）」。
+2. 表示回数トップ10が出たら成功。内容をかんたんに読み解く（どの言葉・どの国で、何回表示され、平均何位か）。
+3. エラーが出たら：
+   - 「Search Console API が使えない設定」→ README の「エラーが出たとき（API が無効）」を1つずつ案内する。
+   - 「権限がありません」→ サーチコンソールのユーザーか、`site_url` が正確か確認。
+   - `log` タブにも同じエラーが残る。
 
-### 5. サーチコンソールにユーザーとして追加する
-1. https://search.google.com/search-console を開き、左上で kawaiimoneyexchange.com のプロパティを選ぶ。
-2. 左下「設定」→「ユーザーと権限」→「ユーザーを追加」。
-3. 手順4で表示したメールアドレス（…@….iam.gserviceaccount.com）を入れ、権限は「制限付き」（見るだけ）で「追加」。
-4. 左上のプロパティ名の形を聞く：
-   - `kawaiimoneyexchange.com`（https:// なし）→ ドメインプロパティ → `GSC_SITE_URL=sc-domain:kawaiimoneyexchange.com`
-   - `https://kawaiimoneyexchange.com/` → URLプレフィックス → `GSC_SITE_URL=https://kawaiimoneyexchange.com/`
-   この1行だけを `kawaii-rank/.env` で書き換える（秘密情報ではないので、あなたが Edit してよい。他の行は表示しない）。
-   - サーチコンソールの「オーナー」権限がない場合は、オーナーの人に手順5をお願いするよう伝える。
+### 5. 過去分をまとめて取得
+「順位記録」→「③ 今すぐ取得（過去分もまとめて）」。約16か月分（サーチコンソールに残っている全期間）を取得する。公開前の基準として大事なので、必ずやってもらう。1〜3分かかることがある。
+終わったら `word_top` タブを読み、よく検索される言葉の上位5つを伝える。
 
-### 6. テストで1日分取得して見せる
-- Mac：`kawaii-rank/.venv/bin/python kawaii-rank/scripts/gsc_pull.py --test`
-- Windows：`kawaii-rank\.venv\Scripts\python kawaii-rank\scripts\gsc_pull.py --test`
-- 表示回数トップ15を表にして見せ、「どの言葉で・どの国で・何回表示され・平均何位か」をかんたんに読み解く。
-- エラーなら、表示された日本語メッセージに沿って、どの手順に戻ればよいかを案内する（403＝手順5かGSC_SITE_URLの間違い が多い）。
-- 成功したら「過去16か月分（サーチコンソールに残っている全期間）をまとめて取得しますか？」と聞き、OKなら `--test` なしで実行する。公開前の基準として大事なので、取得をすすめる。
+### 6. レポート画面を公開する（本人だけが見られる）
+1. Apps Script のタブで、右上の「デプロイ」→「新しいデプロイ」。
+2. 左の歯車「種類の選択」→「ウェブアプリ」。
+3. 説明：`レポート`、次のユーザーとして実行：**自分**、アクセスできるユーザー：**自分のみ**。→「デプロイ」。
+4. 表示された「ウェブアプリ」のURLをコピーし、スプレッドシートの `settings` タブ `report_url` の値に貼る。
+5. URLを開いてレポートが出たら、Chrome のブックマーク（☆）に登録してもらう。
+※ プログラムを貼り直したときは「デプロイ」→「デプロイを管理」→ 鉛筆 →「バージョン：新バージョン」→「デプロイ」で更新する（URLは変わらない）。
 
-### 7. 毎日の自動実行
-- Mac：`bash kawaii-rank/automation/install_mac.sh`（launchd＝Mac標準の「決まった時刻に動かす仕組み」）
-- Windows：`powershell -ExecutionPolicy Bypass -File kawaii-rank\automation\install_windows.ps1`（タスクスケジューラ＝Windows標準の同じ仕組み）
-- 毎日 9:17 に取得すること、パソコンが寝ていたら次に起きたときに動くこと、ログは `kawaii-rank/logs/gsc_pull_auto.log` に残ることを説明する。
-- 今すぐ一度動かす方法も表示どおりに案内する。
-
-### 8. 終わりに
-「毎週月曜の朝に `/rank-record`、報告したいときに `/rank-report`」と伝えて終わる。
+### 7. 終わりに
+次のことを伝える：
+- 毎日9時台に自動で取得される（Chromebookを閉じていても動く）。失敗したら Google からメールが届き、`log` タブにも残る。
+- 毎週月曜の朝は `/rank-record`（手入力）。
+- 言葉ごとの数字は `/word-stats`、レポートは `/rank-report`（ブックマークを開くだけでもよい）。
