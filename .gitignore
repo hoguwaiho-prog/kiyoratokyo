@@ -16,5 +16,6 @@ service-account*.json
 __pycache__/
 # kawaii-rank: リポジトリが公開のため、サーチコンソールの数字とレポートは保存しない
 kawaii-rank/data/gsc_daily.csv
+kawaii-rank/data/word_daily.csv
 kawaii-rank/reports/*.html
 kawaii-rank/logs/*.json

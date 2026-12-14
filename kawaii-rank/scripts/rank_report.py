@@ -108,9 +108,20 @@ def line_chart(series, events, *, y_rank=False, y_label="", height=260) -> str:
             ends[i][0] = max(ends[i][0], ends[i - 1][0] + 14)
         for y, s in ends:
             o.append(f'<text class="endlabel" x="{W-R+10}" y="{y+4:.1f}">'
-                     f'<tspan fill="{s["color"]}">●</tspan> {E(s["name"])}</text>')
+                     f'<tspan fill="{s["color"]}">●</tspan> {E(short(s["name"]))}</text>')
     o.append("</svg>")
     return "".join(o)
+
+
+def short(name: str, limit: int = 16) -> str:
+    """線の右端に置く名前が枠からはみ出さないよう短くする（全角は2文字分と数える）。"""
+    w, out = 0, ""
+    for c in name:
+        w += 2 if ord(c) > 255 else 1
+        if w > limit:
+            return out + "…"
+        out += c
+    return out
 
 
 def nice_step(hi: float) -> float:
@@ -303,6 +314,76 @@ def table(headers, rows) -> str:
     return f"<details><summary>表で見る</summary><table><tr>{h}</tr>{b}</table></details>"
 
 
+def word_section(gsc_rows, events, top=20, chart_n=5) -> str:
+    """よく検索される言葉ごとの 表示回数・流入数・平均順位（サーチコンソールから自動記録）。"""
+    import word_stats as ws
+    o = ["<h2>3. よく検索される言葉：表示回数・流入数・平均順位（自動記録）</h2>"]
+    if not gsc_rows:
+        o.append('<p class="empty">まだサーチコンソールのデータがありません。</p>')
+        return "".join(o)
+    words = ws.build_word_daily(gsc_rows)
+    res = ws.top_words(words, days=28, top=top)
+    o.append(f'<p class="legend">直近28日（{res["from"]:%m/%d}〜{res["to"]:%m/%d}）の表示回数が多い順。'
+             f'カッコ内はその前の28日（{res["prev_from"]:%m/%d}〜{res["prev_to"]:%m/%d}）。'
+             '流入数＝検索結果から自社HPがクリックされた回数。平均順位＝自社HPが表示されたときの平均で、手で調べた順位とは一致しません。</p>')
+    is_brand = lambda q: any(b in q for b in ws.BRAND_WORDS)  # noqa: E731
+    rows = []
+    for i, x in enumerate(res["items"], 1):
+        rows.append(f"<tr><td class=n>{i}</td><td>{E(x['query'])}{'（自社名）' if is_brand(x['query']) else ''}</td><td>{E(ws.LANG_NAME.get(x['lang'], x['lang']))}</td>"
+                    f"<td class=n>{x['impressions']:,}（{x['prev_impressions']:,}）</td>"
+                    f"<td class=n>{x['clicks']:,}（{x['prev_clicks']:,}）</td>"
+                    f"<td>{E(ws.pos_change(x['position'], x['prev_position']))}</td>"
+                    f"<td>{'○' if x['tracked'] else ''}</td></tr>")
+    o.append('<div class="card"><table><tr><th>順</th><th>言葉</th><th>言語</th><th>表示回数</th>'
+             '<th>流入数</th><th>平均順位</th><th>手入力で記録中</th></tr>' + "".join(rows) + "</table></div>")
+
+    # 上位の言葉の推移（週ごと・途中の週は除く。データが6週未満なら日ごと）
+    names = [x["query"] for x in res["all"] if not is_brand(x["query"])][:chart_n]
+    dates = [dt.date.fromisoformat(r["date"]) for r in words]
+    weekly = (max(dates) - min(dates)).days > 42
+    last = max(dates)
+    cut = (last - dt.timedelta(days=last.weekday())) if weekly and last.weekday() != 6 else None
+    agg = defaultdict(lambda: [0, 0, 0.0])
+    for r in words:
+        if r["query"] not in names or r["position"] == "":
+            continue
+        d = dt.date.fromisoformat(r["date"])
+        if cut and d >= cut:
+            continue
+        b = d - dt.timedelta(days=d.weekday()) if weekly else d
+        a = agg[(r["query"], b)]
+        a[0] += int(r["clicks"])
+        a[1] += int(r["impressions"])
+        a[2] += float(r["position"]) * int(r["impressions"])
+    buckets = sorted({b for _, b in agg})
+    unit = "週ごと・月曜始まり。途中の週は除く" if weekly else "日ごと"
+    for metric, jp in (("position", "平均順位"), ("clicks", "流入数")):
+        ser = []
+        for i, q in enumerate(names):
+            pts = []
+            for b in buckets:
+                c, imp, pw = agg.get((q, b), (0, 0, 0.0))
+                if metric == "position":
+                    if not imp:
+                        continue  # 表示がなかった週は点を打たない
+                    v = min(pw / imp, OUT_OF_RANGE)
+                    pts.append((b, v, f"{b:%Y-%m-%d}{'の週' if weekly else ''} 平均{pw / imp:.1f}位（表示{imp:,}回）"))
+                else:
+                    pts.append((b, c, f"{b:%Y-%m-%d}{'の週' if weekly else ''} {c:,}回"))
+            ser.append({"name": q, "color": SERIES[i % len(SERIES)], "pts": pts})
+        o.append(f'<div class="card"><h3>上位{len(names)}語の{jp}（{unit}。自社名での検索は除く）</h3>')
+        o.append(legend([(s["name"], s["color"], False) for s in ser]))
+        o.append(line_chart(ser, events, y_rank=(metric == "position"), y_label=f"上位の言葉の{jp}"))
+        o.append("</div>")
+
+    cand = ws.candidates(res)
+    if cand:
+        o.append('<div class="card"><h3>keywords.csv への追加候補</h3><p class="legend">英・中・韓で表示が多いのに、まだ手入力（/rank-record）で追っていない言葉です。</p><ul>'
+                 + "".join(f"<li>{E(x['query'])}（{E(ws.LANG_NAME.get(x['lang'], ''))}、表示{x['impressions']:,}回・平均{x['position']:.1f}位）</li>" for x in cand)
+                 + "</ul></div>")
+    return "".join(o)
+
+
 def build(period: str) -> Path:
     rank_rows = read_csv(RANK_LOG_CSV)
     gsc_rows = read_csv(GSC_CSV)
@@ -377,8 +458,11 @@ def build(period: str) -> Path:
     else:
         parts.append('<p class="empty">まだサーチコンソールのデータがありません。/rank-setup で設定すると、毎日自動で入ります。</p>')
 
-    # ---- 3. 出来事
-    parts.append("<h2>3. 出来事（グラフの縦線）</h2>")
+    # ---- 3. よく検索される言葉（自動記録）
+    parts.append(word_section(gsc_rows, events))
+
+    # ---- 4. 出来事
+    parts.append("<h2>4. 出来事（グラフの縦線）</h2>")
     parts.append("<div class=card><table><tr><th>日付</th><th>出来事</th></tr>"
                  + "".join(f"<tr><td>{d}</td><td>{E(n)}</td></tr>" for d, n in events) + "</table></div>")
 

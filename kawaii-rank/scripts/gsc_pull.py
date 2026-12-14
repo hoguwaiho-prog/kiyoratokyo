@@ -172,7 +172,9 @@ def main() -> None:
     a = ap.parse_args()
 
     if a.summary:
+        import word_stats
         print(summary())
+        print(word_stats.brief(word_stats.top_words(word_stats.build_word_daily())))
         return
 
     today = dt.datetime.now(JST).date()
@@ -209,6 +211,11 @@ def main() -> None:
         for r in top:
             print(f"{r['query']} | {r['country']} | {r['impressions']} | {r['clicks']} | {r['position']}")
     print(summary())
+    # 言葉ごとの「表示回数・流入数・平均順位」を data/word_daily.csv に記録（毎日自動）
+    import word_stats
+    words = word_stats.build_word_daily()
+    log(f"言葉ごとの記録を更新しました：{len(words)}行 → data/word_daily.csv")
+    print(word_stats.brief(word_stats.top_words(words)))
 
 
 if __name__ == "__main__":
