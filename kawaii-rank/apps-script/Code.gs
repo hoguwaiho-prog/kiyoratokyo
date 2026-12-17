@@ -60,6 +60,7 @@ function onOpen() {
     .addItem('② テスト取得（1日分）', 'pullTest')
     .addItem('③ 今すぐ取得（過去分もまとめて）', 'pullDaily')
     .addSeparator()
+    .addItem('過去分を取り直す（約16か月）', 'pullBackfill')
     .addItem('言葉ごとの集計をやり直す', 'rebuildWords')
     .addItem('レポートを開く', 'openReport')
     .addToUi();
@@ -98,9 +99,8 @@ function setup() {
 // ------------------------------------------------------------------ 取得
 function pullTest() {
   const day = addDays_(todayStr_(), -(LAG_DAYS + 1));
+  // テストでは保存しない（保存すると③が「前回の続き」と判断し、過去分をさかのぼらなくなるため）
   const rows = fetchAll_(siteUrl_(), day, day);
-  if (rows.length) mergeIntoSheet_(rows, day, day);
-  rebuildWords();
   const top = rows.slice().sort(function (a, b) { return b[5] - a[5]; }).slice(0, 10);
   const lines = top.map(function (r) { return r[1] + '（' + r[2] + '）表示' + r[5] + '回・クリック' + r[4] + '回・平均' + r[7] + '位'; });
   log_('テスト取得 ' + day + '：' + rows.length + '行');
@@ -110,11 +110,16 @@ function pullTest() {
     : day + ' のデータは0件でした（表示がなかった日か、まだ確定していません）。接続はできています。');
 }
 
-function pullDaily() {
+function pullDaily() { runPull_(false); }
+
+// 保存済みのデータにかかわらず、約16か月前から取り直す（重複はしない）
+function pullBackfill() { runPull_(true); }
+
+function runPull_(backfill) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return;
   try {
-    const plan = planRange_(lastStoredDate_(), todayStr_());
+    const plan = planRange_(backfill ? '' : lastStoredDate_(), todayStr_());
     if (plan.start > plan.end) { log_('取得する日がありません'); return; }
     const rows = fetchAll_(siteUrl_(), plan.start, plan.end);
     let msg = '取得期間 ' + plan.start + '〜' + plan.end + '：';
@@ -348,6 +353,8 @@ function readObjects_(name) {
 function writeValues_(name, rows) {
   const sh = book_().getSheetByName(name);
   const width = HEADERS[name].length;
+  const need = rows.length + 1 - sh.getMaxRows();
+  if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need + 1000); // 行が足りなければ増やす
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, width).clearContent();
   for (let i = 0; i < rows.length; i += 20000) {
     const chunk = rows.slice(i, i + 20000);
