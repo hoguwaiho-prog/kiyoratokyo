@@ -16,6 +16,8 @@ const FIRST_RUN_DAYS = 480; // 初回は約16か月前（サーチコンソー�
 const OUT_OF_RANGE = 31;    // グラフで「30位より下 / 表示されず」を置く位置
 const CANDIDATE_MIN_IMPRESSIONS = 10;
 const BRAND_WORDS = ['kawaii', 'カワイイ', '可愛', '카와이'];
+// 中国語でしか使わない字（例：換匯・換錢・兌換・推荐・东京）。漢字だけの日本語の言葉（例：新宿 換金所）と区別するため
+const ZH_ONLY_CHARS = /[匯錢兌幣臺們这這哪裡吗嗎么麼个换钱汇兑币东门荐价额费优惠儿怎样樣]/;
 
 const HEADERS = {
   settings: ['key', 'value', '説明'],
@@ -424,7 +426,8 @@ function keywordLangMap_(keywords) {
 function guessLang_(q) {
   if (/[가-힯ᄀ-ᇿ]/.test(q)) return 'ko';
   if (/[぀-ヿ]/.test(q)) return 'ja';
-  if (/[一-鿿]/.test(q)) return /[両円駅]/.test(q) ? 'ja' : 'zh';
+  // 漢字だけの言葉：中国語でしか使わない字（繁体字・簡体字）があれば中国語、なければ日本語とみなす
+  if (/[一-鿿]/.test(q)) return ZH_ONLY_CHARS.test(q) ? 'zh' : 'ja';
   if (/[A-Za-z]/.test(q)) return 'en';
   return 'other';
 }
